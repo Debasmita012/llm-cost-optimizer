@@ -7,11 +7,17 @@ import { AIIntakeResponseSchema } from "@/lib/ai-intake-schema";
 
 const MAX_INPUT_LENGTH = 4000;
 const MAX_BODY_BYTES = 12000;
+const MAX_OUTPUT_TOKENS = 1500;
+
 const MODEL = "gemini-3.5-flash-lite";
 
+// USD per million tokens.
+// Verify these against Google's current pricing before launch.
 const INPUT_PRICE_PER_MILLION = 0.30;
 const OUTPUT_PRICE_PER_MILLION = 2.50;
-const RESERVATION_USD = 0.01;
+
+const INPUT_SAFETY_MULTIPLIER = 1.25;
+const MAX_RESERVATION_USD = 5.00;
 
 const SYSTEM_PROMPT = `
 You are a workload extraction assistant for an LLM cost optimizer.
@@ -131,12 +137,13 @@ const responseSchema = {
 
 async function settleReservation(
   usageDate: string,
-  actualCost: number
-) {
+  reservedUsd: number,
+  actualUsd: number
+): Promise<boolean> {
   const { error } = await supabase.rpc("settle_intake_budget", {
     p_usage_date: usageDate,
-    p_reserved_usd: RESERVATION_USD,
-    p_actual_usd: actualCost,
+    p_reserved_usd: reservedUsd,
+    p_actual_usd: actualUsd,
   });
 
   if (error) {
@@ -147,45 +154,81 @@ async function settleReservation(
   return true;
 }
 
+function getIpHash(request: NextRequest, secret: string): string | null {
+  // Use the trusted platform proxy IP header in production.
+  const forwardedFor = request.headers.get("x-forwarded-for");
+  const realIp = request.headers.get("x-real-ip");
+
+  const ip =
+    forwardedFor?.split(",")[0]?.trim() ||
+    realIp?.trim();
+
+  if (!ip) {
+    return null;
+  }
+
+  return createHmac("sha256", secret)
+    .update(ip)
+    .digest("hex");
+}
+
+function fallback(message: string, status = 503) {
+  return NextResponse.json(
+    {
+      error: message,
+      fallback: true,
+    },
+    { status }
+  );
+}
+
 export async function POST(request: NextRequest) {
   let reservationCreated = false;
+  let generationStarted = false;
+
   let usageDate = "";
-  let actualCost = 0;
+  let reservedUsd = 0;
 
   try {
     const apiKey = process.env.GEMINI_API_KEY;
-    const ipHashSecret = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+    const ipHashSecret =
+      process.env.IP_HASH_SECRET ||
+      process.env.SUPABASE_SERVICE_ROLE_KEY;
 
     if (!apiKey || !ipHashSecret) {
-      return NextResponse.json(
-        {
-          error: "AI intake is not configured. Please use the manual form.",
-          fallback: true,
-        },
-        { status: 503 }
+      return fallback(
+        "AI intake is not configured. Please use the manual form."
       );
     }
 
+    // Check the declared request size first.
     const contentLength = Number(
       request.headers.get("content-length") || 0
     );
 
-    if (contentLength > MAX_BODY_BYTES) {
-      return NextResponse.json(
-        { error: "Request body is too large." },
-        { status: 413 }
-      );
+    if (
+      Number.isFinite(contentLength) &&
+      contentLength > MAX_BODY_BYTES
+    ) {
+      return fallback("Request body is too large.", 413);
+    }
+
+    const rawBody = await request.text();
+
+    if (
+      Buffer.byteLength(rawBody, "utf8") >
+      MAX_BODY_BYTES
+    ) {
+      return fallback("Request body is too large.", 413);
     }
 
     let body: unknown;
 
     try {
-      body = await request.json();
+      body = JSON.parse(rawBody);
     } catch {
-      return NextResponse.json(
-        { error: "Invalid JSON request." },
-        { status: 400 }
-      );
+      return fallback("Invalid JSON request.", 400);
     }
 
     if (
@@ -194,81 +237,130 @@ export async function POST(request: NextRequest) {
       !("description" in body) ||
       typeof body.description !== "string"
     ) {
-      return NextResponse.json(
-        { error: "Please provide a workload description." },
-        { status: 400 }
+      return fallback(
+        "Please provide a workload description.",
+        400
       );
     }
 
     const description = body.description.trim();
 
     if (description.length < 10) {
-      return NextResponse.json(
-        { error: "Please provide more details about your workload." },
-        { status: 400 }
+      return fallback(
+        "Please provide more details about your workload.",
+        400
       );
     }
 
     if (description.length > MAX_INPUT_LENGTH) {
-      return NextResponse.json(
-        {
-          error: "Description must be 4,000 characters or fewer.",
-        },
-        { status: 413 }
+      return fallback(
+        "Description must be 4,000 characters or fewer.",
+        413
       );
     }
 
-    const forwardedFor = request.headers.get("x-forwarded-for");
-    const realIp = request.headers.get("x-real-ip");
-    const ip =
-      forwardedFor?.split(",")[0]?.trim() || realIp || "unknown";
+    // Identify the caller without storing their raw IP.
+    const ipHash = getIpHash(request, ipHashSecret);
 
-    const ipHash = createHmac("sha256", ipHashSecret)
-      .update(ip)
-      .digest("hex");
+    if (!ipHash) {
+      return fallback(
+        "Unable to verify request source. Please use the manual form."
+      );
+    }
 
     usageDate = new Date().toISOString().slice(0, 10);
 
+    const ai = new GoogleGenAI({ apiKey });
+
+    const contents =
+      `${SYSTEM_PROMPT}\n\nUser description:\n${description}`;
+
+    // Count tokens before reserving money.
+    const countResult = await ai.models.countTokens({
+      model: MODEL,
+      contents,
+    });
+
+    const estimatedInputTokens = countResult.totalTokens;
+
+    if (
+      typeof estimatedInputTokens !== "number" ||
+      !Number.isFinite(estimatedInputTokens) ||
+      estimatedInputTokens <= 0
+    ) {
+      return fallback(
+        "Unable to estimate AI request cost. Please use the manual form."
+      );
+    }
+
+    // Estimate a conservative request reservation.
+    const maximumInputCost =
+      (
+        estimatedInputTokens *
+        INPUT_SAFETY_MULTIPLIER *
+        INPUT_PRICE_PER_MILLION
+      ) / 1_000_000;
+
+    const maximumOutputCost =
+      (
+        MAX_OUTPUT_TOKENS *
+        OUTPUT_PRICE_PER_MILLION
+      ) / 1_000_000;
+
+    reservedUsd = Math.ceil(
+      (maximumInputCost + maximumOutputCost) * 1_000_000
+    ) / 1_000_000;
+
+    if (
+      !Number.isFinite(reservedUsd) ||
+      reservedUsd <= 0 ||
+      reservedUsd > MAX_RESERVATION_USD
+    ) {
+      return fallback(
+        "This request exceeds the available AI budget. Please use the manual form.",
+        429
+      );
+    }
+
+    // Reserve funds before calling Gemini.
     const { data: allowed, error: reserveError } =
       await supabase.rpc("reserve_intake_budget", {
         p_ip_hash: ipHash,
-        p_reserve_usd: RESERVATION_USD,
+        p_reserve_usd: reservedUsd,
       });
 
     if (reserveError) {
-      console.error("Gemini budget reservation failed:", reserveError);
+      console.error(
+        "Gemini budget reservation failed:",
+        reserveError
+      );
 
-      return NextResponse.json(
-        {
-          error: "AI intake is temporarily unavailable. Please use the manual form.",
-          fallback: true,
-        },
-        { status: 503 }
+      return fallback(
+        "AI intake is temporarily unavailable. Please use the manual form."
       );
     }
 
     if (allowed !== true) {
-      return NextResponse.json(
-        {
-          error: "Daily AI usage limit reached. Please use the manual form.",
-          fallback: true,
-        },
-        { status: 429 }
+      return fallback(
+        "Daily AI usage limit reached. Please use the manual form.",
+        429
       );
     }
 
     reservationCreated = true;
 
-    const ai = new GoogleGenAI({ apiKey });
+    // Once generation starts, an error may still represent
+    // billable usage. Retain the reservation if usage is unknown.
+    generationStarted = true;
 
     const response = await ai.models.generateContent({
       model: MODEL,
-      contents: `${SYSTEM_PROMPT}\n\nUser description:\n${description}`,
+      contents,
       config: {
         temperature: 0,
         responseMimeType: "application/json",
         responseJsonSchema: responseSchema,
-        maxOutputTokens: 1500,
+        maxOutputTokens: MAX_OUTPUT_TOKENS,
       },
     });
 
@@ -278,49 +370,82 @@ export async function POST(request: NextRequest) {
       typeof usage?.promptTokenCount !== "number" ||
       typeof usage?.candidatesTokenCount !== "number"
     ) {
-      throw new Error("Gemini usage metadata was unavailable.");
+      console.error(
+        "Gemini usage metadata unavailable. Reservation retained."
+      );
+
+      // Keep the reservation in the database.
+      reservationCreated = false;
+
+      return fallback(
+        "AI usage could not be verified. Please use the manual form."
+      );
     }
 
     const inputTokens =
-      usage.promptTokenCount + (usage.toolUsePromptTokenCount ?? 0);
+      usage.promptTokenCount +
+      (usage.toolUsePromptTokenCount ?? 0);
 
     const outputTokens =
-      usage.candidatesTokenCount + (usage.thoughtsTokenCount ?? 0);
+      usage.candidatesTokenCount +
+      (usage.thoughtsTokenCount ?? 0);
 
-    actualCost =
-      (inputTokens / 1_000_000) * INPUT_PRICE_PER_MILLION +
-      (outputTokens / 1_000_000) * OUTPUT_PRICE_PER_MILLION;
+    const actualCost =
+      (
+        inputTokens * INPUT_PRICE_PER_MILLION +
+        outputTokens * OUTPUT_PRICE_PER_MILLION
+      ) / 1_000_000;
 
-    // The reservation is $0.01. If usage exceeds it,
-    // retain the full reservation rather than under-recording it.
-    if (actualCost > RESERVATION_USD) {
-      console.error(
-        "Gemini usage exceeded the per-request reservation:",
-        { actualCost, inputTokens, outputTokens }
+    if (
+      !Number.isFinite(actualCost) ||
+      actualCost < 0
+    ) {
+      console.error("Invalid Gemini usage cost.");
+
+      reservationCreated = false;
+
+      return fallback(
+        "AI usage could not be verified. Please use the manual form."
       );
-      actualCost = RESERVATION_USD;
     }
 
-    const settled = await settleReservation(usageDate, actualCost);
-    reservationCreated = !settled;
+    // Record full actual usage. Never clamp to the reservation.
+    const settled = await settleReservation(
+      usageDate,
+      reservedUsd,
+      actualCost
+    );
 
     if (!settled) {
-      return NextResponse.json(
+      console.error(
+        "Settlement failed. Reservation retained for safety."
+      );
+
+      reservationCreated = false;
+
+      return fallback(
+        "AI usage accounting failed. Please use the manual form."
+      );
+    }
+
+    reservationCreated = false;
+
+    if (actualCost > reservedUsd) {
+      console.error(
+        "Actual Gemini cost exceeded reservation.",
         {
-          error: "AI usage accounting failed. Please try again later.",
-          fallback: true,
-        },
-        { status: 503 }
+          actualCost,
+          reservedUsd,
+          inputTokens,
+          outputTokens,
+        }
       );
     }
 
     if (!response.text) {
-      return NextResponse.json(
-        {
-          error: "Gemini returned an empty response. Please use the manual form.",
-          fallback: true,
-        },
-        { status: 502 }
+      return fallback(
+        "Gemini returned an empty response. Please use the manual form.",
+        502
       );
     }
 
@@ -329,26 +454,24 @@ export async function POST(request: NextRequest) {
     try {
       parsed = JSON.parse(response.text);
     } catch {
-      return NextResponse.json(
-        {
-          error: "Gemini returned invalid JSON. Please use the manual form.",
-          fallback: true,
-        },
-        { status: 502 }
+      return fallback(
+        "Gemini returned invalid JSON. Please use the manual form.",
+        502
       );
     }
 
-    const validated = AIIntakeResponseSchema.safeParse(parsed);
+    const validated =
+      AIIntakeResponseSchema.safeParse(parsed);
 
     if (!validated.success) {
-      console.error("Gemini schema validation failed:", validated.error);
+      console.error(
+        "Gemini schema validation failed:",
+        validated.error
+      );
 
-      return NextResponse.json(
-        {
-          error: "The extracted data failed validation. Please use the manual form.",
-          fallback: true,
-        },
-        { status: 502 }
+      return fallback(
+        "The extracted data failed validation. Please use the manual form.",
+        502
       );
     }
 
@@ -359,16 +482,30 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error("Gemini intake error:", error);
 
-    if (reservationCreated && usageDate) {
-      await settleReservation(usageDate, actualCost);
+    // Release only when generation definitely did not start.
+    if (
+      reservationCreated &&
+      !generationStarted &&
+      usageDate
+    ) {
+      const released = await settleReservation(
+        usageDate,
+        reservedUsd,
+        0
+      );
+
+      if (!released) {
+        console.error(
+          "Could not release unused Gemini reservation."
+        );
+      }
     }
 
-    return NextResponse.json(
-      {
-        error: "Gemini intake is temporarily unavailable. Please use the manual form.",
-        fallback: true,
-      },
-      { status: 500 }
+    // If generation started, retain the reservation.
+    // The provider may have billed for the failed request.
+    return fallback(
+      "Gemini intake is temporarily unavailable. Please use the manual form.",
+      500
     );
   }
 }
