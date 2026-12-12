@@ -3,9 +3,11 @@ name: TokenWise CI
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
   pull_request:
-    branches: [main]
+    branches:
+      - main
 
 jobs:
   quality-checks:
@@ -33,7 +35,7 @@ jobs:
       - name: Run tests
         run: npm test
 
-      -       - name: Production build
+      - name: Production build
         run: npm run build
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
