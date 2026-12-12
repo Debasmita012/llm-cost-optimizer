@@ -1,71 +1,62 @@
-# Build Log – TokenWise
+# TokenWise — Build Log
 
 ## Day 1 — 2026-12-11
 
-**Hours worked:** 3hrs
+**Hours worked:** 6
 
 **Shipped today:**
-- Initialized Next.js project with TypeScript, Tailwind CSS and ESLint.
-- Created the TokenWise landing page.
-- Developed the workload input interface.
-- Added multiple workload support.
-- Implemented provider, model, token and request inputs.
-- Added task type, quality, repeated-prefix and batch eligibility fields.
-- Implemented form validation and LocalStorage persistence.
-- Made the interface responsive.
+- Started development of TokenWise, an LLM Cost Optimizer.
+- Set up the Next.js, React, TypeScript, and Tailwind CSS project.
+- Developed the workload configuration and cost optimization functionality.
+- Worked on model pricing data and deterministic cost calculations.
+- Started implementing the AI-powered plain-English workload intake.
 
 **Learned:**
-- Next.js App Router and React components.
-- TypeScript interfaces and types.
-- React state management using useState and useEffect.
-- Dynamic form rendering.
-- LocalStorage and GitHub workflow.
+- How to structure an LLM cost optimization application.
+- Why deterministic calculations are preferable to using an LLM for financial estimates.
+- How workload characteristics affect model costs and optimization opportunities.
 
 **Stuck on:**
-- Resolved initial TypeScript, ESLint and build issues.
+- Integrating AI-generated workload extraction with structured application data.
+- Handling model pricing and interactions between optimization strategies.
 
 **Tomorrow:**
-- Integrate an LLM API.
-- Implement workload extraction and validation.
-- Build the cost calculation and optimization engine.
-
----
+- Complete and test the AI intake workflow.
+- Improve API security and usage-budget accounting.
+- Verify report generation, lead capture, and deployment.
 
 ## Day 2 — 2026-12-12
 
-**Hours worked:** 4 hrs
+**Hours worked:** 6
 
 **Shipped today:**
-- Integrated Gemini API for plain-English workload extraction.
-- Implemented structured JSON generation and Zod validation.
-- Added editable AI extraction review and manual fallback.
-- Built deterministic cost calculation logic.
-- Implemented prompt caching and batch savings.
-- Added model comparison and downgrade optimization.
-- Implemented routing optimization scenarios.
-- Integrated optimization results into the dashboard.
-- Added unit tests using Vitest.
-- Verified 33 tests passed.
-- Fixed TypeScript build errors.
-- Successfully built the application and pushed changes to GitHub.
+- Improved server-side AI intake validation and usage-budget accounting.
+- Added seven AI response schema validation tests.
+- Expanded the automated test suite to 40 passing tests.
+- Configured GitHub Actions for linting, type checking, testing, and production builds.
+- Resolved CI configuration issues and achieved a successful workflow run.
+- Improved SEO metadata and indexing configuration.
+- Completed a mobile Lighthouse audit on the production deployment.
 
 **Learned:**
-- LLM integration and prompt engineering.
-- Structured output and schema validation.
-- Token-based cost calculations.
-- Prompt caching and batch optimization.
-- Model comparison and traffic routing.
-- Unit testing and debugging.
-- Git rebase and remote repository synchronization.
+- How to validate LLM-generated JSON using Zod.
+- How to use GitHub Actions for continuous integration.
+- How environment variables and repository secrets work in CI.
+- How Lighthouse evaluates performance, accessibility, best practices, and SEO.
 
 **Stuck on:**
-- OpenAI API credit limitations; switched to Gemini.
-- Gemini model availability errors; resolved by switching models.
-- TypeScript errors during dashboard integration.
-- Git push rejection due to remote changes; resolved using fetch and rebase.
+- Git synchronization conflicts between local and remote commits.
+- Missing environment variables during the initial GitHub Actions build.
+- YAML syntax errors while configuring the CI workflow.
+- Initial SEO indexing restrictions on the preview deployment.
 
-**Next steps:**
-- Implement lead capture and database integration.
-- Add transactional email functionality.
-- Create public shareable reports.
-- Complete documentation and deployment.
+**Tomorrow:**
+- Complete and verify the remaining assignment documentation.
+- Review pricing sources and model quality-tier justifications.
+- Perform a final security and functionality review.
+- Prepare screenshots and a demonstration video.
+
+---
+
+**Development time so far:** 12 hours across 2 days.
+
