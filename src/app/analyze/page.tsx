@@ -1,7 +1,7 @@
-
+﻿
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -27,6 +27,8 @@ import {
   QUALITY_REQUIREMENTS,
 } from "@/data/options";
 
+import { getModelsByProvider } from "@/data/models";
+
 const STORAGE_KEY = "tokenwise-workloads-v1";
 
 function createEmptyWorkload(): Workload {
@@ -44,39 +46,364 @@ function createEmptyWorkload(): Workload {
   };
 }
 
+type ExtractedReview = {
+  provider: Provider;
+  model: string;
+  requestsPerMonth: number | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  taskType: TaskType;
+  qualityRequirement: QualityRequirement;
+  repeatedPrefixPercentage: number | null;
+  batchEligiblePercentage: number | null;
+  inferredFields: string[];
+};
+
 export default function AnalyzePage() {
   const [workloads, setWorkloads] = useState<Workload[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
+  const [description, setDescription] = useState("");
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState("");
+  const [aiMessage, setAiMessage] = useState("");
+
+  const [extractedWorkloads, setExtractedWorkloads] =
+    useState<ExtractedReview[]>([]);
+
+  // GEMINI AI EXTRACTION
+
+  async function extractWithAI() {
+    const trimmed = description.trim();
+
+    if (!trimmed) {
+      setAiError("Describe your workload before extracting it.");
+      return;
+    }
+
+    if (trimmed.length > 4000) {
+      setAiError("Please keep the description under 4,000 characters.");
+      return;
+    }
+
+    setAiLoading(true);
+    setAiError("");
+    setAiMessage("");
+    setExtractedWorkloads([]);
+
+    try {
+      const response = await fetch("/api/intake", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          description: trimmed,
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || result?.success === false) {
+        throw new Error(
+          result?.error ||
+          result?.message ||
+          "AI extraction failed. Please try again."
+        );
+      }
+
+      const rows =
+        result?.data?.workloads ??
+        result?.workloads;
+
+      if (!Array.isArray(rows) || rows.length === 0) {
+        throw new Error(
+          result?.data?.clarification ||
+          result?.clarification ||
+          "No workloads were extracted. Please add more detail or use the manual form."
+        );
+      }
+
+      const reviews: ExtractedReview[] = rows.map(
+        (row: any) => {
+          const data = row?.data ?? row;
+
+          const inferred = Array.isArray(row?.inferredFields)
+            ? row.inferredFields
+            : Array.isArray(data?.inferredFields)
+              ? data.inferredFields
+              : [];
+
+          const provider = PROVIDERS.includes(data?.provider)
+            ? (data.provider as Provider)
+            : "OpenAI";
+
+          const taskType = TASK_TYPES.some(
+            (item) => item.value === data?.taskType
+          )
+            ? (data.taskType as TaskType)
+            : "chat";
+
+          const qualityRequirement = QUALITY_REQUIREMENTS.some(
+            (item) => item.value === data?.qualityRequirement
+          )
+            ? (data.qualityRequirement as QualityRequirement)
+            : "good_enough";
+
+          return {
+            provider,
+
+            model:
+              typeof data?.model === "string"
+                ? data.model
+                : "",
+
+            requestsPerMonth:
+              typeof data?.requestsPerMonth === "number"
+                ? data.requestsPerMonth
+                : null,
+
+            inputTokens:
+              typeof data?.inputTokens === "number"
+                ? data.inputTokens
+                : null,
+
+            outputTokens:
+              typeof data?.outputTokens === "number"
+                ? data.outputTokens
+                : null,
+
+            taskType,
+            qualityRequirement,
+
+            repeatedPrefixPercentage:
+              typeof data?.repeatedPrefixPercentage === "number"
+                ? data.repeatedPrefixPercentage
+                : null,
+
+            batchEligiblePercentage:
+              typeof data?.batchEligiblePercentage === "number"
+                ? data.batchEligiblePercentage
+                : null,
+
+            inferredFields: inferred,
+          };
+        }
+      );
+
+      setExtractedWorkloads(reviews);
+
+      setAiMessage(
+        `${reviews.length} workload${reviews.length === 1 ? "" : "s"} extracted. Review and edit the values before adding them.`
+      );
+    } catch (error) {
+      setAiError(
+        error instanceof Error
+          ? error.message
+          : "Unable to extract workloads."
+      );
+    } finally {
+      setAiLoading(false);
+    }
+  }
+
+  // UPDATE EXTRACTED AI VALUE
+
+  function updateExtracted<K extends keyof ExtractedReview>(
+    index: number,
+    field: K,
+    value: ExtractedReview[K]
+  ) {
+    setExtractedWorkloads((current) =>
+      current.map((item, i) =>
+        i === index
+          ? { ...item, [field]: value }
+          : item
+      )
+    );
+  }
+
+  // ADD EXTRACTED WORKLOADS TO FORM
+
+  function addExtractedToForm() {
+    const converted: Workload[] = extractedWorkloads.map(
+      (item) => {
+        const modelsForProvider = getModelsByProvider(
+          item.provider
+        );
+
+        const normalized = item.model
+          .trim()
+          .toLowerCase()
+          .replace(/[\s_-]+/g, "");
+
+        const matched = modelsForProvider.find((model) => {
+          const normalizedId = model.id
+            .toLowerCase()
+            .replace(/[\s_-]+/g, "");
+
+          const normalizedName = model.name
+            .toLowerCase()
+            .replace(/[\s_-]+/g, "");
+
+          return (
+            normalizedId === normalized ||
+            normalizedName === normalized
+          );
+        });
+
+        return {
+          id: crypto.randomUUID(),
+          provider: item.provider,
+          model: matched?.id ?? item.model.trim(),
+          requestsPerMonth: item.requestsPerMonth ?? 0,
+          inputTokens: item.inputTokens ?? 0,
+          outputTokens: item.outputTokens ?? 0,
+          taskType: item.taskType,
+          qualityRequirement: item.qualityRequirement,
+          repeatedPrefixPercentage:
+            item.repeatedPrefixPercentage ?? 0,
+          batchEligiblePercentage:
+            item.batchEligiblePercentage ?? 0,
+        };
+      }
+    );
+
+    // Prevent duplicate workload imports.
+
+    const fingerprint = (workload: Workload) =>
+      [
+        workload.provider,
+        workload.model.toLowerCase(),
+        workload.requestsPerMonth,
+        workload.inputTokens,
+        workload.outputTokens,
+        workload.taskType,
+        workload.qualityRequirement,
+        workload.repeatedPrefixPercentage,
+        workload.batchEligiblePercentage,
+      ].join("|");
+
+    setWorkloads((current) => {
+      const meaningful = current.filter(
+        (workload) =>
+          workload.requestsPerMonth > 0 ||
+          workload.model.trim() !== ""
+      );
+
+      const existing = new Set(
+        meaningful.map(fingerprint)
+      );
+
+      const additions: Workload[] = [];
+
+      for (const workload of converted) {
+        const key = fingerprint(workload);
+
+        if (!existing.has(key)) {
+          additions.push(workload);
+          existing.add(key);
+        }
+      }
+
+      const base =
+        meaningful.length === 0
+          ? []
+          : meaningful;
+
+      return [...base, ...additions];
+    });
+
+    setExtractedWorkloads([]);
+    setSubmitted(false);
+
+    setAiMessage(
+      "Reviewed workloads added to the configuration form."
+    );
+  }
+
   // LOAD SAVED WORKLOADS
 
-useEffect(() => {
-  const loadSavedWorkloads = () => {
-    try {
-      const savedData = localStorage.getItem(STORAGE_KEY);
+  useEffect(() => {
+    const loadSavedWorkloads = () => {
+      try {
+        const savedData = localStorage.getItem(STORAGE_KEY);
 
-      if (savedData) {
-        const parsedData: unknown = JSON.parse(savedData);
+        if (savedData) {
+          const parsedData: unknown = JSON.parse(savedData);
 
-        if (Array.isArray(parsedData) && parsedData.length > 0) {
-          setWorkloads(parsedData as Workload[]);
+          if (
+            Array.isArray(parsedData) &&
+            parsedData.length > 0
+          ) {
+            const restored = (parsedData as Workload[]).map(
+              (item) => {
+                const availableModels = getModelsByProvider(
+                  item.provider
+                );
+
+                const rawModel = item.model
+                  ?.trim()
+                  .toLowerCase()
+                  .replace(/[\s_-]+/g, "");
+
+                const matchingModel = availableModels.find(
+                  (model) => {
+                    const id = model.id
+                      .toLowerCase()
+                      .replace(/[\s_-]+/g, "");
+
+                    const name = model.name
+                      .toLowerCase()
+                      .replace(/[\s_-]+/g, "");
+
+                    return (
+                      id === rawModel ||
+                      name === rawModel
+                    );
+                  }
+                );
+
+                return {
+                  ...item,
+                  model: matchingModel?.id ?? item.model ?? "",
+                };
+              }
+            );
+
+            setWorkloads(restored);
+          } else {
+            setWorkloads([createEmptyWorkload()]);
+          }
         } else {
           setWorkloads([createEmptyWorkload()]);
         }
-      } else {
-        setWorkloads([createEmptyWorkload()]);
-      }
-    } catch (error) {
-      console.error("Unable to load saved workloads:", error);
-      setWorkloads([createEmptyWorkload()]);
-    } finally {
-      setIsLoaded(true);
-    }
-  };
+      } catch (error) {
+        console.error(
+          "Unable to load saved workloads:",
+          error
+        );
 
-  queueMicrotask(loadSavedWorkloads);
-}, []);
+        setWorkloads([createEmptyWorkload()]);
+      } finally {
+        setIsLoaded(true);
+      }
+    };
+
+    queueMicrotask(loadSavedWorkloads);
+  }, []);
+
+  // SAVE WORKLOADS TO LOCAL STORAGE
+
+  useEffect(() => {
+    if (!isLoaded) return;
+
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify(workloads)
+    );
+  }, [workloads, isLoaded]);
 
   // UPDATE A PARTICULAR WORKLOAD FIELD
 
@@ -126,7 +453,7 @@ useEffect(() => {
 
   // HANDLE FORM SUBMISSION
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     if (workloads.length === 0) return;
@@ -148,11 +475,9 @@ useEffect(() => {
       {/* HEADER */}
 
       <header className="border-b border-white/10 bg-[#080d18]">
-
         <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-5">
 
           <Link href="/" className="flex items-center gap-2">
-
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-400 text-slate-950">
               <Database size={22} />
             </div>
@@ -160,7 +485,6 @@ useEffect(() => {
             <span className="text-xl font-bold">
               Token<span className="text-teal-400">Wise</span>
             </span>
-
           </Link>
 
           <Link
@@ -172,7 +496,6 @@ useEffect(() => {
           </Link>
 
         </div>
-
       </header>
 
       {/* MAIN CONTENT */}
@@ -201,39 +524,355 @@ useEffect(() => {
 
         </div>
 
-        {/* AI INTAKE PLACEHOLDER */}
+        {/* AI WORKLOAD INTAKE */}
 
-        <div className="mb-8 rounded-2xl border border-blue-400/20 bg-blue-400/5 p-5">
+        <div className="mb-8 rounded-2xl border border-blue-400/20 bg-[#0d1728] p-5 md:p-7">
 
           <div className="flex items-start gap-3">
 
-            <Info className="mt-1 shrink-0 text-blue-400" size={20} />
+            <Info
+              className="mt-1 shrink-0 text-blue-400"
+              size={20}
+            />
 
-            <div>
+            <div className="w-full">
 
               <h2 className="font-semibold text-blue-300">
-                Prefer describing your workload?
+                Describe your workload with AI
               </h2>
 
               <p className="mt-2 text-sm leading-6 text-slate-400">
-                Soon, you will be able to describe your AI usage in
-                plain English and let AI extract the workload details.
-                For now, complete the manual form below.
+                Gemini will extract workload details from plain English.
+                Review and edit every value before adding it to the form.
               </p>
 
-              <span className="mt-3 inline-block rounded-full bg-blue-400/10 px-3 py-1 text-xs text-blue-300">
-                AI intake coming next
-              </span>
+              <textarea
+                value={description}
+                onChange={(event) =>
+                  setDescription(event.target.value)
+                }
+                maxLength={4000}
+                rows={5}
+                placeholder="Example: We run a customer support chatbot using OpenAI GPT-4o. It handles 40,000 requests per month, with 2,000 input tokens and 500 output tokens per request. About 30% of the input is repeated."
+                className="mt-5 w-full rounded-xl border border-white/10 bg-[#080d18] px-4 py-3 text-sm leading-6 text-white outline-none placeholder:text-slate-600 focus:border-teal-400"
+              />
+
+              <div className="mt-2 flex items-center justify-between text-xs text-slate-500">
+                <span>Maximum 4,000 characters</span>
+                <span>{description.length}/4000</span>
+              </div>
+
+              <button
+                type="button"
+                onClick={extractWithAI}
+                disabled={aiLoading || !description.trim()}
+                className="mt-4 rounded-xl bg-blue-400 px-6 py-3 text-sm font-semibold text-slate-950 transition hover:bg-blue-300 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {aiLoading ? "Extracting..." : "Extract with Gemini"}
+              </button>
+
+              {aiError && (
+                <p role="alert" className="mt-3 text-sm text-red-400">
+                  {aiError}
+                </p>
+              )}
+
+              {aiMessage && (
+                <p role="status" className="mt-3 text-sm text-teal-300">
+                  {aiMessage}
+                </p>
+              )}
 
             </div>
-
           </div>
+
+          {/* EDITABLE AI REVIEW */}
+
+          {extractedWorkloads.length > 0 && (
+            <div className="mt-7 border-t border-white/10 pt-6">
+
+              <h3 className="text-lg font-semibold">
+                Review extracted workloads
+              </h3>
+
+              <p className="mt-2 text-sm text-slate-400">
+                Edit the extracted values below. Values marked as inferred
+                need your confirmation. Missing numeric values are left blank.
+              </p>
+
+              <div className="mt-5 space-y-5">
+
+                {extractedWorkloads.map((item, index) => {
+                  const modelOptions = getModelsByProvider(
+                    item.provider
+                  );
+
+                  const inferred = (field: string) =>
+                    item.inferredFields.includes(field);
+
+                  const numberField = (
+                    label: string,
+                    field:
+                      | "requestsPerMonth"
+                      | "inputTokens"
+                      | "outputTokens"
+                      | "repeatedPrefixPercentage"
+                      | "batchEligiblePercentage"
+                  ) => (
+                    <label className="block text-sm text-slate-300">
+
+                      <span className="mb-2 block">
+                        {label}
+
+                        {inferred(field) && (
+                          <span className="ml-2 text-amber-300">
+                            Inferred
+                          </span>
+                        )}
+                      </span>
+
+                      <input
+                        type="number"
+                        min="0"
+                        value={item[field] ?? ""}
+                        onChange={(event) =>
+                          updateExtracted(
+                            index,
+                            field,
+                            event.target.value === ""
+                              ? null
+                              : Number(event.target.value)
+                          )
+                        }
+                        className="w-full rounded-lg border border-white/10 bg-[#080d18] px-3 py-2.5 text-white outline-none focus:border-teal-400"
+                      />
+
+                    </label>
+                  );
+
+                  return (
+                    <section
+                      key={index}
+                      className="rounded-xl border border-white/10 bg-[#101827] p-4"
+                    >
+
+                      <h4 className="mb-4 font-semibold text-teal-300">
+                        Extracted workload {index + 1}
+                      </h4>
+
+                      <div className="grid gap-4 md:grid-cols-2">
+
+                        {/* PROVIDER */}
+
+                        <label className="block text-sm text-slate-300">
+
+                          <span className="mb-2 block">
+                            Provider
+                          </span>
+
+                          <select
+                            value={item.provider}
+                            onChange={(event) =>
+                              updateExtracted(
+                                index,
+                                "provider",
+                                event.target.value as Provider
+                              )
+                            }
+                            className="w-full rounded-lg border border-white/10 bg-[#080d18] px-3 py-2.5 text-white"
+                          >
+
+                            {PROVIDERS.map((provider) => (
+                              <option
+                                key={provider}
+                                value={provider}
+                              >
+                                {provider}
+                              </option>
+                            ))}
+
+                          </select>
+                        </label>
+
+                        {/* MODEL */}
+
+                        <label className="block text-sm text-slate-300">
+
+                          <span className="mb-2 block">
+                            Model
+                          </span>
+
+                          <select
+                            value={
+                              modelOptions.some(
+                                (model) => model.id === item.model
+                              )
+                                ? item.model
+                                : ""
+                            }
+                            onChange={(event) =>
+                              updateExtracted(
+                                index,
+                                "model",
+                                event.target.value
+                              )
+                            }
+                            className="w-full rounded-lg border border-white/10 bg-[#080d18] px-3 py-2.5 text-white"
+                          >
+
+                            <option value="">
+                              Select a model
+                            </option>
+
+                            {modelOptions.map((model) => (
+                              <option
+                                key={model.id}
+                                value={model.id}
+                              >
+                                {model.name} ({model.tier})
+                              </option>
+                            ))}
+
+                          </select>
+
+                          <input
+                            value={item.model}
+                            onChange={(event) =>
+                              updateExtracted(
+                                index,
+                                "model",
+                                event.target.value
+                              )
+                            }
+                            placeholder="Or enter model name / ID"
+                            className="mt-2 w-full rounded-lg border border-white/10 bg-[#080d18] px-3 py-2.5 text-white placeholder:text-slate-600"
+                          />
+
+                        </label>
+
+                        {numberField(
+                          "Requests per month",
+                          "requestsPerMonth"
+                        )}
+
+                        {numberField(
+                          "Input tokens per request",
+                          "inputTokens"
+                        )}
+
+                        {numberField(
+                          "Output tokens per request",
+                          "outputTokens"
+                        )}
+
+                        {/* TASK TYPE */}
+
+                        <label className="block text-sm text-slate-300">
+
+                          <span className="mb-2 block">
+                            Task type
+                          </span>
+
+                          <select
+                            value={item.taskType}
+                            onChange={(event) =>
+                              updateExtracted(
+                                index,
+                                "taskType",
+                                event.target.value as TaskType
+                              )
+                            }
+                            className="w-full rounded-lg border border-white/10 bg-[#080d18] px-3 py-2.5 text-white"
+                          >
+
+                            {TASK_TYPES.map((task) => (
+                              <option
+                                key={task.value}
+                                value={task.value}
+                              >
+                                {task.label}
+                              </option>
+                            ))}
+
+                          </select>
+
+                        </label>
+
+                        {/* QUALITY REQUIREMENT */}
+
+                        <label className="block text-sm text-slate-300">
+
+                          <span className="mb-2 block">
+                            Quality requirement
+
+                            {inferred("qualityRequirement") && (
+                              <span className="ml-2 text-amber-300">
+                                Inferred / defaulted
+                              </span>
+                            )}
+                          </span>
+
+                          <select
+                            value={item.qualityRequirement}
+                            onChange={(event) =>
+                              updateExtracted(
+                                index,
+                                "qualityRequirement",
+                                event.target.value as QualityRequirement
+                              )
+                            }
+                            className="w-full rounded-lg border border-white/10 bg-[#080d18] px-3 py-2.5 text-white"
+                          >
+
+                            {QUALITY_REQUIREMENTS.map((quality) => (
+                              <option
+                                key={quality.value}
+                                value={quality.value}
+                              >
+                                {quality.label}
+                              </option>
+                            ))}
+
+                          </select>
+
+                        </label>
+
+                        {numberField(
+                          "Repeated input prefix (%)",
+                          "repeatedPrefixPercentage"
+                        )}
+
+                        {numberField(
+                          "Batch-eligible requests (%)",
+                          "batchEligiblePercentage"
+                        )}
+
+                      </div>
+                    </section>
+                  );
+                })}
+
+              </div>
+
+              <button
+                type="button"
+                onClick={addExtractedToForm}
+                className="mt-5 rounded-xl bg-teal-400 px-6 py-3 font-semibold text-slate-950 transition hover:bg-teal-300"
+              >
+                Add extracted workloads to form
+              </button>
+
+            </div>
+          )}
 
         </div>
 
-        {/* FORM */}
+        {/* MANUAL WORKLOAD FORM */}
 
-        <form onSubmit={handleSubmit} className="space-y-7">
+        <form
+          onSubmit={handleSubmit}
+          className="space-y-7"
+        >
 
           {workloads.map((workload, index) => (
 
@@ -266,7 +905,9 @@ useEffect(() => {
                     aria-label={`Remove workload ${index + 1}`}
                   >
                     <Trash2 size={16} />
-                    <span className="hidden sm:inline">Remove</span>
+                    <span className="hidden sm:inline">
+                      Remove
+                    </span>
                   </button>
                 )}
 
@@ -288,18 +929,21 @@ useEffect(() => {
                   <select
                     id={`provider-${workload.id}`}
                     value={workload.provider}
-                    onChange={(e) =>
+                    onChange={(event) =>
                       updateWorkload(
                         workload.id,
                         "provider",
-                        e.target.value as Provider
+                        event.target.value as Provider
                       )
                     }
                     className="w-full rounded-xl border border-white/10 bg-[#080d18] px-4 py-3 text-sm text-white outline-none transition focus:border-teal-400"
                   >
 
                     {PROVIDERS.map((provider) => (
-                      <option key={provider} value={provider}>
+                      <option
+                        key={provider}
+                        value={provider}
+                      >
                         {provider}
                       </option>
                     ))}
@@ -322,11 +966,11 @@ useEffect(() => {
                     type="text"
                     required
                     value={workload.model}
-                    onChange={(e) =>
+                    onChange={(event) =>
                       updateWorkload(
                         workload.id,
                         "model",
-                        e.target.value
+                        event.target.value
                       )
                     }
                     placeholder="Enter your model name or ID"
@@ -363,11 +1007,11 @@ useEffect(() => {
                       min="1"
                       step="1"
                       value={workload.requestsPerMonth || ""}
-                      onChange={(e) =>
+                      onChange={(event) =>
                         updateWorkload(
                           workload.id,
                           "requestsPerMonth",
-                          Number(e.target.value)
+                          Number(event.target.value)
                         )
                       }
                       placeholder="100000"
@@ -392,11 +1036,11 @@ useEffect(() => {
                       min="1"
                       step="1"
                       value={workload.inputTokens || ""}
-                      onChange={(e) =>
+                      onChange={(event) =>
                         updateWorkload(
                           workload.id,
                           "inputTokens",
-                          Number(e.target.value)
+                          Number(event.target.value)
                         )
                       }
                       placeholder="2000"
@@ -421,11 +1065,11 @@ useEffect(() => {
                       min="1"
                       step="1"
                       value={workload.outputTokens || ""}
-                      onChange={(e) =>
+                      onChange={(event) =>
                         updateWorkload(
                           workload.id,
                           "outputTokens",
-                          Number(e.target.value)
+                          Number(event.target.value)
                         )
                       }
                       placeholder="500"
@@ -454,18 +1098,21 @@ useEffect(() => {
                   <select
                     id={`task-${workload.id}`}
                     value={workload.taskType}
-                    onChange={(e) =>
+                    onChange={(event) =>
                       updateWorkload(
                         workload.id,
                         "taskType",
-                        e.target.value as TaskType
+                        event.target.value as TaskType
                       )
                     }
                     className="w-full rounded-xl border border-white/10 bg-[#080d18] px-4 py-3 text-sm outline-none focus:border-teal-400"
                   >
 
                     {TASK_TYPES.map((task) => (
-                      <option key={task.value} value={task.value}>
+                      <option
+                        key={task.value}
+                        value={task.value}
+                      >
                         {task.label}
                       </option>
                     ))}
@@ -486,18 +1133,21 @@ useEffect(() => {
                   <select
                     id={`quality-${workload.id}`}
                     value={workload.qualityRequirement}
-                    onChange={(e) =>
+                    onChange={(event) =>
                       updateWorkload(
                         workload.id,
                         "qualityRequirement",
-                        e.target.value as QualityRequirement
+                        event.target.value as QualityRequirement
                       )
                     }
                     className="w-full rounded-xl border border-white/10 bg-[#080d18] px-4 py-3 text-sm outline-none focus:border-teal-400"
                   >
 
                     {QUALITY_REQUIREMENTS.map((quality) => (
-                      <option key={quality.value} value={quality.value}>
+                      <option
+                        key={quality.value}
+                        value={quality.value}
+                      >
                         {quality.label}
                       </option>
                     ))}
@@ -542,11 +1192,11 @@ useEffect(() => {
                         step="1"
                         required
                         value={workload.repeatedPrefixPercentage}
-                        onChange={(e) =>
+                        onChange={(event) =>
                           updateWorkload(
                             workload.id,
                             "repeatedPrefixPercentage",
-                            Number(e.target.value)
+                            Number(event.target.value)
                           )
                         }
                         className="w-full rounded-xl border border-white/10 bg-[#080d18] px-4 py-3 pr-12 text-sm outline-none focus:border-teal-400"
@@ -583,11 +1233,11 @@ useEffect(() => {
                         step="1"
                         required
                         value={workload.batchEligiblePercentage}
-                        onChange={(e) =>
+                        onChange={(event) =>
                           updateWorkload(
                             workload.id,
                             "batchEligiblePercentage",
-                            Number(e.target.value)
+                            Number(event.target.value)
                           )
                         }
                         className="w-full rounded-xl border border-white/10 bg-[#080d18] px-4 py-3 pr-12 text-sm outline-none focus:border-teal-400"
@@ -670,6 +1320,14 @@ useEffect(() => {
                   will be connected in a later development stage.
                 </p>
 
+                <Link
+                  href="/results"
+                  className="mt-4 inline-flex items-center gap-2 rounded-lg bg-teal-400 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-teal-300"
+                >
+                  View cost analysis
+                  <ArrowRight size={16} />
+                </Link>
+
               </div>
 
             </div>
@@ -682,7 +1340,10 @@ useEffect(() => {
 
         <div className="mt-8 flex items-start gap-3 rounded-xl border border-white/10 bg-[#101827] p-5">
 
-          <Database className="mt-1 shrink-0 text-teal-400" size={20} />
+          <Database
+            className="mt-1 shrink-0 text-teal-400"
+            size={20}
+          />
 
           <div>
 

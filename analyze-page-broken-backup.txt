@@ -1,0 +1,96 @@
+
+"use client";
+
+import { useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Plus,
+  Trash2,
+  Save,
+  Database,
+  CheckCircle2,
+  Info,
+} from "lucide-react";
+
+import type {
+  Workload,
+  Provider,
+  TaskType,
+  QualityRequirement,
+} from "@/types/workload";
+
+import {
+  PROVIDERS,
+  TASK_TYPES,
+  QUALITY_REQUIREMENTS,
+} from "@/data/options";
+
+import { getModelsByProvider } from "@/data/models";
+
+const STORAGE_KEY = "tokenwise-workloads-v1";
+
+function createEmptyWorkload(): Workload {
+  return {
+    id: crypto.randomUUID(),
+    provider: "OpenAI",
+    model: "",
+    requestsPerMonth: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    taskType: "chat",
+    qualityRequirement: "good_enough",
+    repeatedPrefixPercentage: 0,
+    batchEligiblePercentage: 0,
+  };
+}
+
+export default function AnalyzePage() {
+  const [workloads, setWorkloads] = useState<Workload[]>([]);
+  const [isLoaded, setIsLoaded] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [description, setDescription] = useState("");
+const [aiLoading, setAiLoading] = useState(false);
+const [aiError, setAiError] = useState("");
+const [aiMessage, setAiMessage] = useState("");
+const [extractedWorkloads, setExtractedWorkloads] = useState<
+  Array<{
+    data: {
+      provider: Provider | null;
+      model: string | null;
+      requestsPerMonth: number | null;
+      inputTokens: number | null;
+      outputTokens: number | null;
+      taskType: TaskType | null;
+      qualityRequirement: QualityRequirement | null;
+      repeatedPrefixPercentage: number | null;
+      batchEligiblePercentage: number | null;
+      inferredFields: string[];
+    };
+    inferredFields: string[];
+  }>
+>([]);
+  // LOAD SAVED WORKLOADS
+  useEffect(() => {
+    try {
+      const savedData = localStorage.getItem(STORAGE_KEY);
+      if (savedData) {
+        const parsedData: unknown = JSON.parse(savedData);
+        if (Array.isArray(parsedData) && parsedData.length > 0) {
+          const restored = (parsedData as Workload[]).map((item) => {
+            const availableModels = getModelsByProvider(item.provider);
+            const rawModel = item.model?.trim().toLowerCase().replace(/[\s_-]+/g, "");
+            const matchingModel = availableModels.find((model) => {
+              const id = model.id.toLowerCase().replace(/[\s_-]+/g, "");
+              const name = model.name.toLowerCase().replace(/[\s_-]+/g, "");
+              return id === rawModel || name === rawModel;
+            });
+            return { ...item, model: matchingModel?.id ?? "" };
+          });
+          setWorkloads(restored);
+        } else {
+          setWorkloads([createEmptyWorkload()]);
+        }
+      } else {
+        setWorkloads([createEmptyWorkload()]);
