@@ -124,10 +124,23 @@ export default function AnalyzePage() {
           "No workloads were extracted. Please add more detail or use the manual form."
         );
       }
+const reviews: ExtractedReview[] = rows.map(
+  (rawRow: unknown) => {
+    const row =
+      rawRow !== null &&
+      typeof rawRow === "object" &&
+      !Array.isArray(rawRow)
+        ? (rawRow as Record<string, unknown>)
+        : {};
 
-      const reviews: ExtractedReview[] = rows.map(
-        (row: any) => {
-          const data = row?.data ?? row;
+    const rawData = row.data;
+
+    const data =
+      rawData !== null &&
+      typeof rawData === "object" &&
+      !Array.isArray(rawData)
+        ? (rawData as Record<string, unknown>)
+        : row;
 
           const inferred = Array.isArray(row?.inferredFields)
             ? row.inferredFields
@@ -135,9 +148,11 @@ export default function AnalyzePage() {
               ? data.inferredFields
               : [];
 
-          const provider = PROVIDERS.includes(data?.provider)
-            ? (data.provider as Provider)
-            : "OpenAI";
+          const provider =
+  typeof data.provider === "string" &&
+  PROVIDERS.includes(data.provider as Provider)
+    ? (data.provider as Provider)
+    : "OpenAI";
 
           const taskType = TASK_TYPES.some(
             (item) => item.value === data?.taskType

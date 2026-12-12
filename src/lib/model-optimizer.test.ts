@@ -162,13 +162,7 @@ describe("Model quality-tier filtering", () => {
     (model) => model.available && model.tier === "flagship"
   );
 
-  const midModel = models.find(
-    (model) => model.available && model.tier === "mid"
-  );
-
-  const smallModel = models.find(
-    (model) => model.available && model.tier === "small"
-  );
+ 
 
   function createTierWorkload(
     requirement: QualityRequirement

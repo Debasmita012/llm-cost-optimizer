@@ -3,6 +3,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import ShareReportButton from "@/components/ShareReportButton";
+import LeadCaptureForm from "@/components/LeadCaptureForm";
 import { calculateRoutingOptimization } from "@/lib/optimization-engine";
 import {
   ArrowLeft,
@@ -77,7 +79,9 @@ const [routePercentage, setRoutePercentage] = useState(30);
           throw new Error("Saved workload data has an invalid format.");
         }
 
-        setWorkloads(parsed as Workload[]);
+        // Load saved browser data once when the results page mounts.
+// eslint-disable-next-line react-hooks/set-state-in-effect
+setWorkloads(parsed as Workload[]);
       }
     } catch (loadError) {
       console.error(loadError);
@@ -144,7 +148,31 @@ routedMonthlyCost:
       }
     );
   }, [results]);
-
+const shareReportData = results.map((item) => ({
+  taskType: item.taskType,
+  provider: item.provider,
+  currentModel: item.currentModel,
+  currentMonthlyCost: item.currentCost,
+  inputCost: item.inputCost,
+  outputCost: item.outputCost,
+  recommendedModel: item.optimization.recommendedModel
+    ? {
+        name: item.optimization.recommendedModel.modelName,
+        provider: item.optimization.recommendedModel.provider,
+        estimatedMonthlyCost:
+          item.optimization.recommendedModel.monthlyCost,
+        estimatedMonthlySavings:
+          item.optimization.recommendedModel.monthlySavings,
+      }
+    : null,
+  cachingScenarioSavings: item.cachingScenarioSavings,
+  routing: {
+    routedModel: item.routing.routedModel,
+    routePercentage: item.routing.routePercentage,
+    monthlyCost: item.routing.monthlyCost,
+    monthlySavings: item.routing.monthlySavings,
+  },
+}));
   const chartData = [
     { name: "Input tokens", cost: totals.input },
     { name: "Output tokens", cost: totals.output },
@@ -224,7 +252,7 @@ routedMonthlyCost:
             Refresh
           </button>
         </header>
-
+        <ShareReportButton reportData={shareReportData} />
         {/* Overview metrics */}
         <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <MetricCard
@@ -736,6 +764,10 @@ routedMonthlyCost:
             })}
           </div>
         </section>
+        {/* Lead capture */}
+<section className="mt-16 mb-12">
+ <LeadCaptureForm reportData={shareReportData} />
+</section>
 
         <p className="mt-8 text-xs leading-6 text-slate-500">
           Methodology: monthly input tokens = requests per month × input

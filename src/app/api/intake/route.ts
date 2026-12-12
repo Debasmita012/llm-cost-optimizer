@@ -1,17 +1,18 @@
 
 import { GoogleGenAI } from "@google/genai";
 import { NextRequest, NextResponse } from "next/server";
+import { createHmac } from "node:crypto";
+import { supabase } from "@/lib/supabase";
 import { AIIntakeResponseSchema } from "@/lib/ai-intake-schema";
 
 const MAX_INPUT_LENGTH = 4000;
-const MAX_REQUESTS_PER_IP_PER_DAY = 10;
-
-const requestCounts = new Map<
-  string,
-  { count: number; date: string }
->();
-
+const MAX_BODY_BYTES = 12000;
 const MODEL = "gemini-3.5-flash-lite";
+
+const INPUT_PRICE_PER_MILLION = 0.30;
+const OUTPUT_PRICE_PER_MILLION = 2.50;
+const RESERVATION_USD = 0.01;
+
 const SYSTEM_PROMPT = `
 You are a workload extraction assistant for an LLM cost optimizer.
 
@@ -58,28 +59,16 @@ const responseSchema = {
             ],
           },
           model: {
-            anyOf: [
-              { type: "STRING" },
-              { type: "NULL" },
-            ],
+            anyOf: [{ type: "STRING" }, { type: "NULL" }],
           },
           requestsPerMonth: {
-            anyOf: [
-              { type: "NUMBER" },
-              { type: "NULL" },
-            ],
+            anyOf: [{ type: "NUMBER" }, { type: "NULL" }],
           },
           inputTokens: {
-            anyOf: [
-              { type: "NUMBER" },
-              { type: "NULL" },
-            ],
+            anyOf: [{ type: "NUMBER" }, { type: "NULL" }],
           },
           outputTokens: {
-            anyOf: [
-              { type: "NUMBER" },
-              { type: "NULL" },
-            ],
+            anyOf: [{ type: "NUMBER" }, { type: "NULL" }],
           },
           taskType: {
             anyOf: [
@@ -111,16 +100,10 @@ const responseSchema = {
             ],
           },
           repeatedPrefixPercentage: {
-            anyOf: [
-              { type: "NUMBER" },
-              { type: "NULL" },
-            ],
+            anyOf: [{ type: "NUMBER" }, { type: "NULL" }],
           },
           batchEligiblePercentage: {
-            anyOf: [
-              { type: "NUMBER" },
-              { type: "NULL" },
-            ],
+            anyOf: [{ type: "NUMBER" }, { type: "NULL" }],
           },
           inferredFields: {
             type: "ARRAY",
@@ -141,28 +124,69 @@ const responseSchema = {
         ],
       },
     },
-    clarification: {
-      type: "STRING",
-    },
+    clarification: { type: "STRING" },
   },
   required: ["workloads", "clarification"],
 };
 
+async function settleReservation(
+  usageDate: string,
+  actualCost: number
+) {
+  const { error } = await supabase.rpc("settle_intake_budget", {
+    p_usage_date: usageDate,
+    p_reserved_usd: RESERVATION_USD,
+    p_actual_usd: actualCost,
+  });
+
+  if (error) {
+    console.error("Gemini budget settlement failed:", error);
+    return false;
+  }
+
+  return true;
+}
+
 export async function POST(request: NextRequest) {
+  let reservationCreated = false;
+  let usageDate = "";
+  let actualCost = 0;
+
   try {
     const apiKey = process.env.GEMINI_API_KEY;
+    const ipHashSecret = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-    if (!apiKey) {
+    if (!apiKey || !ipHashSecret) {
       return NextResponse.json(
         {
-          error: "Gemini API key is missing. Please use the manual form.",
+          error: "AI intake is not configured. Please use the manual form.",
           fallback: true,
         },
         { status: 503 }
       );
     }
 
-    const body: unknown = await request.json();
+    const contentLength = Number(
+      request.headers.get("content-length") || 0
+    );
+
+    if (contentLength > MAX_BODY_BYTES) {
+      return NextResponse.json(
+        { error: "Request body is too large." },
+        { status: 413 }
+      );
+    }
+
+    let body: unknown;
+
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid JSON request." },
+        { status: 400 }
+      );
+    }
 
     if (
       typeof body !== "object" ||
@@ -187,36 +211,53 @@ export async function POST(request: NextRequest) {
 
     if (description.length > MAX_INPUT_LENGTH) {
       return NextResponse.json(
-        { error: "Description must be 4,000 characters or fewer." },
+        {
+          error: "Description must be 4,000 characters or fewer.",
+        },
         { status: 413 }
       );
     }
 
+    const forwardedFor = request.headers.get("x-forwarded-for");
+    const realIp = request.headers.get("x-real-ip");
     const ip =
-      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-      "unknown";
+      forwardedFor?.split(",")[0]?.trim() || realIp || "unknown";
 
-    const today = new Date().toISOString().slice(0, 10);
-    const existing = requestCounts.get(ip);
+    const ipHash = createHmac("sha256", ipHashSecret)
+      .update(ip)
+      .digest("hex");
 
-    if (
-      existing?.date === today &&
-      existing.count >= MAX_REQUESTS_PER_IP_PER_DAY
-    ) {
+    usageDate = new Date().toISOString().slice(0, 10);
+
+    const { data: allowed, error: reserveError } =
+      await supabase.rpc("reserve_intake_budget", {
+        p_ip_hash: ipHash,
+        p_reserve_usd: RESERVATION_USD,
+      });
+
+    if (reserveError) {
+      console.error("Gemini budget reservation failed:", reserveError);
+
       return NextResponse.json(
         {
-          error: "Daily request limit reached. Please use the manual form.",
+          error: "AI intake is temporarily unavailable. Please use the manual form.",
+          fallback: true,
+        },
+        { status: 503 }
+      );
+    }
+
+    if (allowed !== true) {
+      return NextResponse.json(
+        {
+          error: "Daily AI usage limit reached. Please use the manual form.",
           fallback: true,
         },
         { status: 429 }
       );
     }
 
-    // Count the request before calling Gemini.
-    requestCounts.set(ip, {
-      count: existing?.date === today ? existing.count + 1 : 1,
-      date: today,
-    });
+    reservationCreated = true;
 
     const ai = new GoogleGenAI({ apiKey });
 
@@ -230,6 +271,48 @@ export async function POST(request: NextRequest) {
         maxOutputTokens: 1500,
       },
     });
+
+    const usage = response.usageMetadata;
+
+    if (
+      typeof usage?.promptTokenCount !== "number" ||
+      typeof usage?.candidatesTokenCount !== "number"
+    ) {
+      throw new Error("Gemini usage metadata was unavailable.");
+    }
+
+    const inputTokens =
+      usage.promptTokenCount + (usage.toolUsePromptTokenCount ?? 0);
+
+    const outputTokens =
+      usage.candidatesTokenCount + (usage.thoughtsTokenCount ?? 0);
+
+    actualCost =
+      (inputTokens / 1_000_000) * INPUT_PRICE_PER_MILLION +
+      (outputTokens / 1_000_000) * OUTPUT_PRICE_PER_MILLION;
+
+    // The reservation is $0.01. If usage exceeds it,
+    // retain the full reservation rather than under-recording it.
+    if (actualCost > RESERVATION_USD) {
+      console.error(
+        "Gemini usage exceeded the per-request reservation:",
+        { actualCost, inputTokens, outputTokens }
+      );
+      actualCost = RESERVATION_USD;
+    }
+
+    const settled = await settleReservation(usageDate, actualCost);
+    reservationCreated = !settled;
+
+    if (!settled) {
+      return NextResponse.json(
+        {
+          error: "AI usage accounting failed. Please try again later.",
+          fallback: true,
+        },
+        { status: 503 }
+      );
+    }
 
     if (!response.text) {
       return NextResponse.json(
@@ -275,6 +358,10 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     console.error("Gemini intake error:", error);
+
+    if (reservationCreated && usageDate) {
+      await settleReservation(usageDate, actualCost);
+    }
 
     return NextResponse.json(
       {
