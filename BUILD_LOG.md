@@ -7,9 +7,9 @@
 **Shipped today:**
 - Started development of TokenWise, an LLM Cost Optimizer.
 - Set up the Next.js, React, TypeScript, and Tailwind CSS project.
-- Developed the workload configuration and cost optimization functionality.
+- Developed the initial workload configuration and cost optimization functionality.
 - Worked on model pricing data and deterministic cost calculations.
-- Started implementing the AI-powered plain-English workload intake.
+- Started implementing AI-powered plain-English workload intake.
 
 **Learned:**
 - How to structure an LLM cost optimization application.
@@ -51,12 +51,37 @@
 - Initial SEO indexing restrictions on the preview deployment.
 
 **Tomorrow:**
-- Complete and verify the remaining assignment documentation.
+- Complete the remaining assignment documentation.
 - Review pricing sources and model quality-tier justifications.
 - Perform a final security and functionality review.
 - Prepare screenshots and a demonstration video.
 
+## Day 3 — 2026-12-13
+
+**Hours worked:** 3hrs
+
+**Shipped today:**
+- Hardened IP hashing using a dedicated server-side secret.
+- Improved request-size validation for public report creation.
+- Integrated strict Zod schema validation into the public report creation endpoint.
+- Reviewed Supabase rate limiting and public report storage.
+- Verified public report creation and anonymous report access.
+- Re-ran linting, TypeScript checks, automated tests, and production build.
+
+**Learned:**
+- How strict schema validation protects public API boundaries.
+- Why public reports should accept only explicitly approved fields.
+- How to separate private lead information from public report data.
+- Why security checks need to be tested alongside normal application functionality.
+
+**Stuck on:**
+- Resolving duplicate validation declarations and unused imports during schema integration.
+- Ensuring the strict public report schema matched the actual report payload.
+
+**Tomorrow:** Not applicable. This is the final recorded development day for this submission.
+
 ---
 
-**Development time so far:** 12 hours across 2 days.
+**Recorded development time:** 12 hours across the first two days, plus the actual hours entered for Day 3.
 
+**Note:** This log records the work described for these dates. It should not be interpreted as a six-day development history.

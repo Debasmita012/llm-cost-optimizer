@@ -1,48 +1,74 @@
-
 # TokenWise — LLM Cost Optimizer
 
-TokenWise is an LLM cost optimization tool that helps engineering teams understand their AI API spending and identify opportunities to reduce costs through model selection, prompt caching, batch processing, request routing, and committed-capacity discounts. It is designed for developers, AI engineers, and technical teams building applications powered by large language models.
+TokenWise is an LLM cost optimization platform that helps developers and engineering teams estimate their AI API spending and identify opportunities to reduce costs. It analyzes workloads across multiple LLM providers and evaluates optimization strategies such as model selection, prompt caching, batch processing, request routing, and committed-capacity discounts.
+
+Built with Next.js, TypeScript, Gemini, and Supabase, TokenWise combines AI-powered workload extraction with deterministic cost calculations to provide transparent cost comparisons and optimization recommendations.
 
 **Live Demo:** https://llm-cost-optimizer-ronx.vercel.app
 
 **GitHub Repository:** https://github.com/Debasmita012/llm-cost-optimizer
 
----
-
-## Screenshots
-
-Add at least three screenshots of the deployed application.
-
-| Screenshot | Description |
-|---|---|
-| `screenshots/homepage.png` | TokenWise landing page |
-| `screenshots/workload-input.png` | Workload configuration and AI intake |
-| `screenshots/results.png` | Cost analysis and optimization recommendations |
-
-*Replace these paths with the actual screenshot files before submission.*
-
-## Demo Video
-
-**Demo:** [Add your public demo video link here]
-
-The video should demonstrate workload input, AI-assisted extraction, cost analysis, optimization recommendations, and report sharing.
+**Demo Video:** [Add your public demo video URL here]
 
 ---
 
 ## Features
 
-- **Multi-provider workload input:** Configure workloads across OpenAI, Anthropic, Google Gemini, Mistral, DeepSeek, and Groq.
-- **AI-powered intake:** Convert plain-English workload descriptions into structured workload data using Gemini.
-- **Schema validation:** Validate AI-generated output using Zod before displaying it for review.
-- **Cost calculation:** Estimate monthly API spending using configured model pricing.
-- **Optimization recommendations:** Evaluate model downgrades, prompt caching, batch processing, request routing, and committed-capacity discounts.
-- **Cost comparison:** Compare current and optimized spending with estimated annual savings.
-- **Persistent workload input:** Preserve workload data across browser reloads.
-- **Shareable reports:** Generate unique public report URLs.
-- **Lead capture:** Store user details using Supabase and send report emails through Resend.
-- **Abuse protection:** Apply request limits, input-size validation, and daily AI usage budget accounting.
+### 1. Multi-Provider Workload Configuration
+- Configure workloads across OpenAI, Anthropic, Google Gemini, Mistral, DeepSeek, and Groq.
+- Define workload types, model selections, request volumes, and token usage.
+- Support multiple workloads in a single cost analysis.
 
-> Cost estimates and optimization recommendations depend on the configured pricing data and assumptions. They should be validated against actual provider usage and model quality before production decisions.
+### 2. AI-Powered Workload Intake
+- Describe AI application usage in plain English.
+- Use Google Gemini to extract structured workload information.
+- Convert shorthand request volumes into numeric values.
+- Validate AI-generated responses using Zod.
+- Review extracted information before proceeding.
+- Retain manual workload entry as a fallback.
+
+### 3. Deterministic Cost Engine
+- Estimate monthly input and output token costs.
+- Use a manually maintained model pricing catalog.
+- Calculate costs using configured provider prices.
+- Keep financial calculations separate from LLM-generated output.
+
+### 4. Cost Optimization
+
+Evaluate potential savings through:
+- Model downgrade recommendations.
+- Prompt caching.
+- Batch processing.
+- Request routing.
+- Committed-capacity discounts.
+
+### 5. Cost Comparison and Results
+- Compare estimated current and optimized monthly spending.
+- Calculate estimated monthly and annual savings.
+- Display workload-level cost breakdowns.
+- Present model alternatives and optimization scenarios.
+
+### 6. Public Shareable Reports
+- Generate unique report URLs.
+- Validate public report data using a strict Zod schema.
+- Exclude private lead information from public report storage.
+- Allow public reports to be viewed without requiring login.
+
+### 7. Lead Capture and Email
+- Collect lead information through the application.
+- Store lead data using Supabase.
+- Send report-related emails through Resend.
+
+### 8. Security and Abuse Protection
+- Server-side Gemini API requests.
+- Environment-based secret management.
+- Request-size validation.
+- IP-based request limiting using HMAC hashing.
+- Daily AI usage-budget accounting.
+- Public report schema validation.
+- Supabase-backed persistence.
+
+> TokenWise provides estimates based on configured pricing and workload assumptions. It does not connect directly to provider billing accounts or guarantee equivalent model quality or actual production savings.
 
 ---
 
@@ -50,17 +76,65 @@ The video should demonstrate workload input, AI-assisted extraction, cost analys
 
 | Layer | Technology |
 |---|---|
-| Frontend | Next.js 16, React, TypeScript |
+| Frontend | Next.js 16, React 19 |
+| Language | TypeScript |
 | Styling | Tailwind CSS |
-| AI intake | Google Gemini API |
-| Validation | Zod |
+| AI Integration | Google Gemini API |
+| AI Output Validation | Zod |
 | Backend | Next.js Route Handlers |
-| Database | Supabase |
-| Email | Resend |
+| Database | Supabase PostgreSQL |
+| Email Service | Resend |
+| Cost Calculation | Custom deterministic TypeScript engine |
 | Testing | Vitest |
-| Code quality | ESLint, TypeScript |
+| Code Quality | ESLint, TypeScript |
 | Deployment | Vercel |
-| CI/CD | GitHub Actions |
+| Continuous Integration | GitHub Actions |
+
+---
+
+## System Architecture
+
+```text
+                   USER
+                    |
+                    v
+             NEXT.JS FRONTEND
+                    |
+          +---------+----------+
+          |                    |
+          v                    v
+    MANUAL INPUT          AI INTAKE
+                               |
+                               v
+                         GEMINI API
+                               |
+                               v
+                         ZOD VALIDATION
+                               |
+          +-------------------+
+          |
+          v
+     WORKLOAD DATA
+          |
+          v
+   DETERMINISTIC COST ENGINE
+          |
+          v
+   MODEL OPTIMIZATION ENGINE
+          |
+          v
+    RESULTS & COMPARISON
+          |
+       +--+----------------+
+       |                   |
+       v                   v
+  PUBLIC REPORT         LEAD CAPTURE
+       |                   |
+       v                   v
+    SUPABASE              RESEND
+```
+
+The AI layer extracts structured workload information. The cost engine and optimization logic use deterministic application code so that identical inputs and pricing assumptions produce reproducible estimates.
 
 ---
 
@@ -68,12 +142,12 @@ The video should demonstrate workload input, AI-assisted extraction, cost analys
 
 ### Prerequisites
 
-- Node.js 22 or compatible supported version
-- npm
-- Git
-- Supabase project
-- Google Gemini API key
-- Resend account for transactional email
+- Node.js compatible with the project's Next.js requirements.
+- npm.
+- Git.
+- A Supabase project.
+- A Google Gemini API key.
+- A Resend account for transactional email.
 
 ### 1. Clone the repository
 
@@ -109,7 +183,14 @@ NEXT_PUBLIC_APP_URL=http://localhost:3000
 IP_HASH_SECRET=your_random_secret
 ```
 
-Use your own credentials. Never commit `.env.local` or expose the Supabase service role key in client-side code.
+Use your own credentials.
+
+**Security notes:**
+- Never commit `.env.local`.
+- Never expose the Supabase service-role key in client-side code.
+- Keep Gemini and Resend API keys on the server.
+- Use a strong, independent secret for `IP_HASH_SECRET`.
+- Configure the required environment variables in Vercel.
 
 ### 4. Run the development server
 
@@ -117,9 +198,9 @@ Use your own credentials. Never commit `.env.local` or expose the Supabase servi
 npm run dev
 ```
 
-Open http://localhost:3000 in your browser.
+Open http://localhost:3000.
 
-### 5. Run tests
+### 5. Run automated tests
 
 ```bash
 npm test
@@ -131,7 +212,13 @@ npm test
 npm run lint
 ```
 
-### 7. Run the production build
+### 7. Run TypeScript checks
+
+```bash
+npx tsc --noEmit
+```
+
+### 8. Run the production build
 
 ```bash
 npm run build
@@ -139,36 +226,34 @@ npm run build
 
 ---
 
-## Deployment
-
-TokenWise is deployed on Vercel.
-
-1. Import the GitHub repository into Vercel.
-2. Configure the required environment variables in project settings.
-3. Deploy the application.
-4. Verify the production URL and API functionality.
-
-**Production URL:** https://llm-cost-optimizer-ronx.vercel.app
-
----
-
 ## Testing
 
-The project uses Vitest for automated testing.
+TokenWise uses Vitest for automated testing.
 
-Current test coverage includes:
+The current automated test suite contains **40 passing tests across three test files**.
 
-- Cost calculation and optimization logic.
-- Model recommendation and quality-tier selection.
-- AI response schema validation.
+| Test File | Tests | Coverage |
+|---|---:|---|
+| `cost-engine.test.ts` | 17 | Cost calculations and optimization scenarios |
+| `model-optimizer.test.ts` | 16 | Model recommendation and tier selection |
+| `ai-intake-schema.test.ts` | 7 | AI response schema validation |
+| **Total** | **40** | |
 
-Run all automated tests:
+Run all tests:
 
 ```bash
 npm test
 ```
 
-Latest local verification: **40 tests passed** across three test files.
+Additional verification:
+
+```bash
+npm run lint
+npx tsc --noEmit
+npm run build
+```
+
+The project also uses GitHub Actions for continuous integration.
 
 ---
 
@@ -176,23 +261,87 @@ Latest local verification: **40 tests passed** across three test files.
 
 ### 1. Next.js with TypeScript
 
-Next.js provides frontend rendering and server-side API routes within one application. TypeScript improves maintainability and helps catch type errors during development.
+Next.js provides frontend rendering and server-side API routes within a single application. TypeScript improves maintainability and helps catch errors during development.
 
-### 2. Deterministic cost calculations
+### 2. Deterministic Cost Calculations
 
-An LLM is used only for extracting workload information. Cost calculations and optimization recommendations use deterministic application code to make results more predictable and testable.
+An LLM is not used to calculate financial estimates. Instead, workload data is passed to a deterministic cost engine that applies configured pricing formulas.
 
-### 3. Schema validation with Zod
+This makes results reproducible, testable, and easier to debug.
 
-AI-generated JSON is not trusted directly. Zod validates the response structure before the extracted workload information is presented to the user.
+### 3. Zod for Schema Validation
 
-### 4. Supabase for persistent storage
+AI-generated JSON is treated as untrusted input. Zod validates the extracted workload structure before the information is used by the application.
+
+Public report creation also uses strict schema validation to restrict the data accepted for storage.
+
+### 4. Supabase for Persistence
 
 Supabase provides PostgreSQL-backed storage for leads, public reports, and usage accounting without requiring a separately managed database server.
 
-### 5. Server-side AI requests and budget accounting
+### 5. Server-Side AI Requests and Usage Accounting
 
-Gemini requests are handled through server-side API routes. Input limits, rate limits, and usage accounting help control abuse and unexpected API spending.
+Gemini requests are handled through server-side API routes. Request-size limits, IP-based rate limiting, and daily usage accounting help reduce abuse and control unexpected AI spending.
+
+---
+
+## Pricing and Model Selection
+
+TokenWise maintains a manually configured model catalog in:
+
+`src/data/models.ts`
+
+The catalog includes model pricing for:
+- OpenAI
+- Anthropic
+- Google Gemini
+- Mistral
+- DeepSeek
+- Groq
+
+Model tiers are internal classifications used for cost comparison. They are not provider-certified rankings or guarantees of equivalent quality.
+
+Pricing sources, assumptions, and model-tier methodology are documented in:
+- `PRICING_SOURCES.md`
+- `MODEL_TIERS.md`
+
+Prices are not dynamically fetched from provider APIs. They should be checked against official provider documentation before making production decisions.
+
+---
+
+## Deployment
+
+TokenWise is deployed on Vercel.
+
+**Production URL:**
+
+https://llm-cost-optimizer-ronx.vercel.app
+
+Deployment process:
+
+1. Import the GitHub repository into Vercel.
+2. Configure the required environment variables.
+3. Deploy the application.
+4. Verify the production URL.
+5. Test workload input, cost analysis, public reports, and lead capture.
+
+---
+
+## Continuous Integration
+
+GitHub Actions is used to automate project verification.
+
+The intended CI checks include:
+- ESLint.
+- TypeScript type checking.
+- Automated tests.
+- Production build.
+
+Workflow configuration:
+
+`.github/workflows/ci.yml`
+
+Check the latest GitHub Actions run for the final verification status.
 
 ---
 
@@ -200,81 +349,99 @@ Gemini requests are handled through server-side API routes. Input limits, rate l
 
 ```text
 llm-cost-optimizer/
+│
 ├── .github/
 │   └── workflows/
-│       └── main.yml
+│       └── ci.yml
+│
 ├── public/
+│   └── screenshots/
+│
 ├── src/
 │   ├── app/
 │   │   ├── api/
 │   │   ├── analyze/
 │   │   ├── report/
 │   │   └── results/
+│   │
 │   ├── data/
+│   │   └── models.ts
+│   │
 │   ├── lib/
+│   │   ├── cost-engine.ts
+│   │   ├── model-optimizer.ts
+│   │   └── ...
+│   │
 │   └── types/
-├── .env.local
+│
+├── .gitignore
 ├── package.json
+├── package-lock.json
 ├── README.md
-└── ...
+├── ARCHITECTURE.md
+├── BUILD_LOG.md
+├── RETRO.md
+├── TESTS.md
+├── PRICING_SOURCES.md
+├── MODEL_TIERS.md
+├── PROMPTS.md
+├── GTM.md
+├── UNIT_ECONOMICS.md
+├── CUSTOMER_CONVERSATIONS.md
+├── LANDING_COPY.md
+└── METRICS.md
 ```
 
 ---
 
-## Continuous Integration
+## Assignment Context
 
-GitHub Actions runs the following checks on pushes to the `main` branch:
+TokenWise was developed as part of a web development internship take-home assignment.
 
-- ESLint
-- TypeScript type checking
-- Automated tests
-- Production build
+The project focuses on workload-based LLM cost estimation, deterministic optimization scenarios, AI-assisted workload extraction, shareable public reports, lead capture, and basic abuse protection.
 
-Latest successful workflow: **TokenWise CI**
+The current implementation has limitations, including manually maintained pricing, incomplete model-tier coverage, and the absence of benchmark-based quality equivalence validation.
 
 ---
 
-## License
+# Application Screenshots
 
-This project was developed as part of a web development internship take-home assignment.
-## Application Screenshots
+The following screenshots show the TokenWise application interface and its main workflows.
 
-These screenshots demonstrate the TokenWise application, including AI-powered workload intake, workload configuration, cost analysis, model recommendations, optimization scenarios, public report generation, and email delivery.
+![TokenWise Screenshot 1](public/screenshots/Screenshot%202026-12-12%20214519.png)
 
-![Screenshot 1](public/screenshots/Screenshot%202026-12-12%20214519.png)
+![TokenWise Screenshot 2](public/screenshots/Screenshot%202026-12-12%20214540.png)
 
-![Screenshot 2](public/screenshots/Screenshot%202026-12-12%20214540.png)
+![TokenWise Screenshot 3](public/screenshots/Screenshot%202026-12-12%20214602.png)
 
-![Screenshot 3](public/screenshots/Screenshot%202026-12-12%20214602.png)
+![TokenWise Screenshot 4](public/screenshots/Screenshot%202026-12-12%20214911.png)
 
-![Screenshot 4](public/screenshots/Screenshot%202026-12-12%20214911.png)
+![TokenWise Screenshot 5](public/screenshots/Screenshot%202026-12-12%20214930.png)
 
-![Screenshot 5](public/screenshots/Screenshot%202026-12-12%20214930.png)
+![TokenWise Screenshot 6](public/screenshots/Screenshot%202026-12-12%20214944.png)
 
-![Screenshot 6](public/screenshots/Screenshot%202026-12-12%20214944.png)
+![TokenWise Screenshot 7](public/screenshots/Screenshot%202026-12-12%20215001.png)
 
-![Screenshot 7](public/screenshots/Screenshot%202026-12-12%20215001.png)
+![TokenWise Screenshot 8](public/screenshots/Screenshot%202026-12-12%20215021.png)
 
-![Screenshot 8](public/screenshots/Screenshot%202026-12-12%20215021.png)
+![TokenWise Screenshot 9](public/screenshots/Screenshot%202026-12-12%20215044.png)
 
-![Screenshot 9](public/screenshots/Screenshot%202026-12-12%20215044.png)
+![TokenWise Screenshot 10](public/screenshots/Screenshot%202026-12-12%20215057.png)
 
-![Screenshot 10](public/screenshots/Screenshot%202026-12-12%20215057.png)
+![TokenWise Screenshot 11](public/screenshots/Screenshot%202026-12-12%20215111.png)
 
-![Screenshot 11](public/screenshots/Screenshot%202026-12-12%20215111.png)
+![TokenWise Screenshot 12](public/screenshots/Screenshot%202026-12-12%20215135.png)
 
-![Screenshot 12](public/screenshots/Screenshot%202026-12-12%20215135.png)
+![TokenWise Screenshot 13](public/screenshots/Screenshot%202026-12-12%20215151.png)
 
-![Screenshot 13](public/screenshots/Screenshot%202026-12-12%20215151.png)
+![TokenWise Screenshot 14](public/screenshots/Screenshot%202026-12-12%20215208.png)
 
-![Screenshot 14](public/screenshots/Screenshot%202026-12-12%20215208.png)
+![TokenWise Screenshot 15](public/screenshots/Screenshot%202026-12-12%20215242.png)
 
-![Screenshot 15](public/screenshots/Screenshot%202026-12-12%20215242.png)
+![TokenWise Screenshot 16](public/screenshots/Screenshot%202026-12-12%20215311.png)
 
-![Screenshot 16](public/screenshots/Screenshot%202026-12-12%20215311.png)
+![TokenWise Screenshot 17](public/screenshots/Screenshot%202026-12-12%20215327.png)
 
-![Screenshot 17](public/screenshots/Screenshot%202026-12-12%20215327.png)
+![TokenWise Screenshot 18](public/screenshots/Screenshot%202026-12-12%20215341.png)
 
-![Screenshot 18](public/screenshots/Screenshot%202026-12-12%20215341.png)
-
-![Screenshot 19](public/screenshots/Screenshot%202026-12-12%20215421.png)
+![TokenWise Screenshot 19](public/screenshots/Screenshot%202026-12-12%20215421.png)

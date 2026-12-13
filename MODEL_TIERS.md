@@ -1,13 +1,14 @@
+# TokenWise — Model Tier Classification
 
-# Model Tier Classification
+**Last reviewed:** December 13, 2026
 
-Last reviewed: 2026-12-13
+## 1. Purpose
 
-## Purpose
+TokenWise groups models into three internal cost-comparison tiers.
 
-TokenWise groups models into three internal cost-comparison tiers. These are product classifications, not official provider rankings or guarantees of equivalent model quality.
+These classifications help users explore potentially lower-cost alternatives. They are internal product classifications, not official provider rankings or guarantees of equivalent model quality.
 
-## Tier definitions
+## 2. Tier Definitions
 
 | Tier | Meaning |
 |---|---|
@@ -15,7 +16,7 @@ TokenWise groups models into three internal cost-comparison tiers. These are pro
 | Mid | Models positioned for a balance of cost and capability. |
 | Small | Lower-cost models intended for simpler or cost-sensitive workloads. |
 
-## Current catalog
+## 3. Current Model Catalog
 
 | Provider | Flagship | Mid | Small |
 |---|---|---|---|
@@ -26,9 +27,11 @@ TokenWise groups models into three internal cost-comparison tiers. These are pro
 | DeepSeek | DeepSeek V4 Pro | Not yet included | DeepSeek V4.1 Flash |
 | Groq | GPT-OSS 120B | Qwen 3.8 27B | GPT-OSS 20B |
 
-## Task suitability
+The catalog represents the model entries currently selected for the application. Missing tiers indicate incomplete catalog coverage, not the absence of suitable models from those providers.
 
-The catalog optionally supports task classifications:
+## 4. Task Suitability
+
+The application defines the following workload categories:
 
 - Chat
 - Classification and extraction
@@ -37,25 +40,62 @@ The catalog optionally supports task classifications:
 - RAG question answering
 - Agentic workflows
 
-Only explicitly classified models have a task mapping. An absent mapping means task suitability has not been individually classified; it does not prove that a model supports every task equally well.
+The model catalog optionally stores task classifications for selected models.
 
-Current explicit mappings:
+Current explicit mappings include:
 
-- Claude Fable 5.2: agentic, RAG QA, summarization.
-- Claude Opus 5.5: agentic, code generation, RAG QA.
+- Claude Fable 5.2: agentic workflows, RAG question answering, and summarization.
+- Claude Opus 5.5: agentic workflows, code generation, and RAG question answering.
 - Claude Haiku 5.5: classification and extraction.
 
-These mappings are indicative use-case classifications, not benchmark results.
+These mappings are indicative use-case classifications. They are not benchmark results.
 
-## Recommendation methodology
+An absent task mapping means that task suitability has not been individually classified. It does not prove that a model is incompatible with that task.
 
-TokenWise filters available models by the selected quality tier and any explicitly configured task mapping. It then estimates monthly cost from input tokens, output tokens, and published per-million-token prices.
+## 5. Recommendation Methodology
 
-The optimizer does not currently run model benchmarks or establish quality equivalence. Users should validate shortlisted alternatives against their own prompts and evaluation datasets.
+TokenWise filters available models by the selected quality tier and estimates their monthly cost using:
 
-## Limitations
+- Input token volume.
+- Output token volume.
+- Configured input prices.
+- Configured output prices.
+
+The optimizer uses the configured model catalog and cost calculations to identify potentially cheaper alternatives.
+
+The current optimizer does not establish task-specific quality equivalence through automated benchmarks. Its tier assignments should therefore be treated as internal comparison categories rather than objective performance rankings.
+
+Users should validate shortlisted alternatives against their own prompts, evaluation datasets, latency requirements, and reliability expectations before switching production workloads.
+
+## 6. Classification Considerations
+
+Model classifications consider the intended role of the model within the catalog, its relative pricing position, and its expected use cases.
+
+However, model quality is multidimensional. Reasoning ability, coding performance, instruction following, context handling, latency, reliability, and output consistency can differ significantly.
+
+A lower-priced model should not automatically be considered a suitable replacement for a more expensive model.
+
+## 7. Limitations
 
 - Tier assignments are TokenWise classifications.
 - Prices can change and may vary by context length, region, processing mode, or provider terms.
 - Some model families have incomplete catalog coverage.
-- Unclassified task suitability must not be interpreted as validated compatibility.
+- Task suitability has only been explicitly classified for selected entries.
+- The application does not currently run independent model benchmarks.
+- Cost recommendations do not guarantee equivalent quality or production performance.
+
+## 8. Future Evaluation Criteria
+
+Further model evaluation could include:
+
+1. Task-specific benchmark datasets.
+2. Accuracy and output-quality comparisons.
+3. Latency and throughput measurements.
+4. Reliability and failure-rate measurements.
+5. Cost per successfully completed task.
+
+These measurements would make model recommendations more evidence-based and help distinguish a genuinely cost-effective alternative from a model that is merely cheaper per token.
+
+**Source of model pricing:** `src/data/models.ts`.
+
+**Source of tier assignments:** TokenWise internal model catalog.
