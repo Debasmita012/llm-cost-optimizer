@@ -191,9 +191,9 @@ export function calculateCachingSavings(
           : model.cacheWritePrice12h;
 
   if (
-    cacheReadPrice === undefined ||
-    cacheWritePrice === undefined
-  ) {
+  (options.cacheHitRate > 0 && cacheReadPrice === undefined) ||
+  (options.cacheWriteRate > 0 && cacheWritePrice === undefined)
+) {
     return noSavings(
       "This model does not have configured cache-read and selected cache-write prices."
     );
@@ -218,10 +218,10 @@ export function calculateCachingSavings(
     (regularTokens / TOKENS_PER_MILLION) * model.inputPrice;
 
   const cacheReadCost =
-    (cacheHitTokens / TOKENS_PER_MILLION) * cacheReadPrice;
+  (cacheHitTokens / TOKENS_PER_MILLION) * (cacheReadPrice ?? 0);
 
-  const cacheWriteCost =
-    (cacheWriteTokens / TOKENS_PER_MILLION) * cacheWritePrice;
+const cacheWriteCost =
+  (cacheWriteTokens / TOKENS_PER_MILLION) * (cacheWritePrice ?? 0);
 
   const storageTokenHours = options.cacheStorageTokenHours ?? 0;
 
@@ -236,7 +236,7 @@ export function calculateCachingSavings(
   }
 
   const cacheStorageCost =
-    storageTokenHours * (storageRate ?? 0);
+  (storageTokenHours / TOKENS_PER_MILLION) * (storageRate ?? 0);
 
   const totalInputCostWithCaching =
     normalInputCost +
@@ -246,7 +246,7 @@ export function calculateCachingSavings(
 
   return {
     workloadId: workload.id,
-    normalInputCost: current.inputCost,
+    normalInputCost,
     cacheReadCost,
     cacheWriteCost,
     cacheStorageCost,

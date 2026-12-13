@@ -1,4 +1,4 @@
-
+import type { TaskType } from "@/types/workload";
 export type Provider =
   | "OpenAI"
   | "Anthropic"
@@ -14,7 +14,9 @@ export interface Model {
   name: string;
   provider: Provider;
   tier: ModelTier;
-
+  // Optional task suitability classification.
+  // Only populate when supported by evidence; not a benchmark score.
+  supportedTasks?: TaskType[];
   // USD per 1 million text tokens.
   inputPrice: number;
   outputPrice: number;
@@ -41,7 +43,7 @@ export interface Model {
   checkedAt: string;
 }
 
-const CHECKED_AT = "2026-12-11";
+const CHECKED_AT = "2026-12-13";
 
 export const models: Model[] = [
   // OPENAI
@@ -111,6 +113,18 @@ export const models: Model[] = [
     checkedAt: CHECKED_AT,
     note: "Standard pricing. Prompts above 272K input tokens have higher rates. Batch and Flex are 50% of Standard.",
   },
+  {
+  id: "gpt-6.1-terra",
+  name: "GPT-6.1 Terra",
+  provider: "OpenAI",
+  tier: "mid",
+  inputPrice: 1,
+  outputPrice: 5,
+  available: true,
+  sourceUrl: "https://platform.openai.com/docs/models",
+  checkedAt: CHECKED_AT,
+  note: "Standard published pricing. Verify applicable rate limits and pricing conditions.",
+},
 
   // ANTHROPIC
   {
@@ -126,6 +140,7 @@ export const models: Model[] = [
     batchSupported: true,
     batchDiscount: 50,
     available: true,
+    supportedTasks: ["agentic", "rag_qa", "summarization"],
     sourceUrl: "https://platform.claude.com/docs/en/models/fable-5-2/overview",
     checkedAt: CHECKED_AT,
     note: "5-minute and 1-hour cache writes have different prices. Batch discount applies to input and output.",
@@ -143,6 +158,8 @@ export const models: Model[] = [
     batchSupported: true,
     batchDiscount: 50,
     available: true,
+
+    supportedTasks: ["agentic", "code_generation", "rag_qa"],
     sourceUrl: "https://platform.claude.com/docs/en/models/opus-5-5/overview",
     checkedAt: CHECKED_AT,
   },
@@ -172,6 +189,7 @@ export const models: Model[] = [
     batchSupported: true,
     batchDiscount: 50,
     available: true,
+    supportedTasks: ["classification_extraction"],
     sourceUrl: "https://platform.claude.com/docs/en/models/haiku-5-5/overview",
     checkedAt: CHECKED_AT,
     note: "Published starting prices. Actual price can depend on prompt length and applicable pricing terms. Cache pricing not configured here.",
@@ -208,6 +226,18 @@ export const models: Model[] = [
     sourceUrl: "https://docs.mistral.ai/inference/pricing",
     checkedAt: CHECKED_AT,
   },
+  {
+  id: "magistral-medium",
+  name: "Magistral Medium",
+  provider: "Mistral",
+  tier: "mid",
+  inputPrice: 2,
+  outputPrice: 5,
+  available: true,
+  sourceUrl: "https://docs.mistral.ai/inference/pricing",
+  checkedAt: CHECKED_AT,
+  note: "Published text-token pricing. Tier classification is our estimate.",
+},
   {
     id: "mistral-small-4",
     name: "Mistral Small 4",
@@ -263,17 +293,17 @@ export const models: Model[] = [
     note: "GroqCloud hosted inference prices. No cache or batch discount assumed.",
   },
   {
-    id: "openai/gpt-oss-20b",
-    name: "GPT-OSS 20B",
-    provider: "Groq",
-    tier: "small",
-    inputPrice: 0.075,
-    outputPrice: 0.30,
-    available: true,
-    sourceUrl: "https://console.groq.com/docs/models",
-    checkedAt: CHECKED_AT,
-    note: "GroqCloud hosted inference prices. No cache or batch discount assumed.",
-  },
+  id: "openai/gpt-oss-20b",
+  name: "GPT-OSS 20B",
+  provider: "Groq",
+  tier: "small",
+  inputPrice: 0.17,
+  outputPrice: 0.36,
+  available: true,
+  sourceUrl: "https://console.groq.com/docs/models",
+  checkedAt: CHECKED_AT,
+  note: "GroqCloud hosted inference prices. No cache or batch discount assumed.",
+},
   {
     id: "qwen/qwen3.8-27b",
     name: "Qwen 3.8 27B",

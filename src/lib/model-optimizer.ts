@@ -30,13 +30,10 @@ function getMinimumEligibleTier(
   switch (requirement) {
     case "must_stay_frontier":
       return "flagship";
-
     case "good_enough":
       return "mid";
-
     case "cheapest_that_works":
       return "small";
-
     default:
       return "flagship";
   }
@@ -56,13 +53,10 @@ function getQualityRule(requirement: QualityRequirement): string {
   switch (requirement) {
     case "must_stay_frontier":
       return "Only flagship models are eligible.";
-
     case "good_enough":
       return "Mid-tier and flagship models are eligible.";
-
     case "cheapest_that_works":
       return "Small, mid-tier, and flagship models are eligible.";
-
     default:
       return "Only flagship models are eligible.";
   }
@@ -93,13 +87,7 @@ function createOption(
   currentCost: number
 ): ModelCostOption {
   const monthlyCost = calculateModelMonthlyCost(workload, model);
-
   const monthlySavings = Math.max(0, currentCost - monthlyCost);
-
-  const savingsPercentage =
-    currentCost > 0
-      ? (monthlySavings / currentCost) * 100
-      : 0;
 
   return {
     modelId: model.id,
@@ -108,7 +96,8 @@ function createOption(
     tier: model.tier,
     monthlyCost,
     monthlySavings,
-    savingsPercentage,
+    savingsPercentage:
+      currentCost > 0 ? (monthlySavings / currentCost) * 100 : 0,
   };
 }
 
@@ -122,59 +111,52 @@ export function optimizeModel(
     throw new Error("Requests per month must be greater than zero.");
   }
 
-  if (
-    !Number.isFinite(workload.inputTokens) ||
-    workload.inputTokens < 0
-  ) {
+  if (!Number.isFinite(workload.inputTokens) || workload.inputTokens < 0) {
     throw new Error("Input tokens must be a valid non-negative number.");
   }
 
-  if (
-    !Number.isFinite(workload.outputTokens) ||
-    workload.outputTokens < 0
-  ) {
+  if (!Number.isFinite(workload.outputTokens) || workload.outputTokens < 0) {
     throw new Error("Output tokens must be a valid non-negative number.");
   }
 
   const currentModel = getModelById(workload.model);
 
   if (!currentModel) {
-    throw new Error(`Current model "${workload.model}" was not found or is unavailable.`);
+    throw new Error(
+      `Current model "${workload.model}" was not found or is unavailable.`
+    );
   }
 
-  const currentOption = createOption(
-    workload,
-    currentModel,
-    calculateModelMonthlyCost(workload, currentModel)
-  );
+  const currentCost = calculateModelMonthlyCost(workload, currentModel);
+  const currentOption = createOption(workload, currentModel, currentCost);
 
   const minimumTier = getMinimumEligibleTier(
     workload.qualityRequirement
   );
-
   const minimumRank = getTierRank(minimumTier);
 
+  // If supportedTasks is defined, enforce that task mapping.
+  // If absent, retain the model but disclose that suitability is unverified.
   const eligibleModels = models
     .filter((model) => {
-      return (
-        model.available &&
-        getTierRank(model.tier) >= minimumRank
-      );
+      const meetsTier =
+        model.available && getTierRank(model.tier) >= minimumRank;
+
+      const meetsTask =
+        !model.supportedTasks ||
+        model.supportedTasks.includes(workload.taskType);
+
+      return meetsTier && meetsTask;
     })
-    .map((model) => {
-      return createOption(
-        workload,
-        model,
-        currentOption.monthlyCost
-      );
-    })
+    .map((model) => createOption(workload, model, currentCost))
     .sort((a, b) => a.monthlyCost - b.monthlyCost);
 
   const cheapestEligibleModel = eligibleModels[0] ?? null;
 
   const recommendedModel =
     cheapestEligibleModel &&
-    cheapestEligibleModel.monthlyCost < currentOption.monthlyCost
+    cheapestEligibleModel.modelId !== currentModel.id &&
+    cheapestEligibleModel.monthlyCost < currentCost
       ? cheapestEligibleModel
       : null;
 
@@ -182,13 +164,23 @@ export function optimizeModel(
     .filter((model) => model.modelId !== currentModel.id)
     .slice(0, 3);
 
+  const unclassifiedModels = eligibleModels.filter((option) => {
+    const model = models.find((item) => item.id === option.modelId);
+    return !model?.supportedTasks;
+  });
+
   let warning = "";
 
   if (!cheapestEligibleModel) {
-    warning = "No available models meet the selected quality requirement.";
+    warning = "No available models meet the selected quality and task requirements.";
   } else if (!recommendedModel) {
     warning =
       "No cheaper eligible model was found. The current model may already be cost-efficient.";
+  }
+
+  if (unclassifiedModels.length > 0) {
+    warning +=
+      " Task suitability has not been explicitly classified for some candidates. Cost comparisons do not establish equivalent output quality.";
   }
 
   return {
