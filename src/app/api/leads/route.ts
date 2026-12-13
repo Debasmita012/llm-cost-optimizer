@@ -32,14 +32,44 @@ export async function POST(request: NextRequest) {
 
     // Read the body as text so the size is checked even if
     // Content-Length is missing.
-    const rawBody = await request.text();
+    const reader = request.body?.getReader();
 
-    if (Buffer.byteLength(rawBody, "utf8") > MAX_BODY_BYTES) {
+if (!reader) {
+  return NextResponse.json(
+    { success: false, message: "Request body is missing." },
+    { status: 400 }
+  );
+}
+
+const chunks: Uint8Array[] = [];
+let totalBytes = 0;
+
+try {
+  while (true) {
+    const { done, value } = await reader.read();
+
+    if (done) break;
+
+    totalBytes += value.byteLength;
+
+    if (totalBytes > MAX_BODY_BYTES) {
+      await reader.cancel();
+
       return NextResponse.json(
         { success: false, message: "Request is too large." },
         { status: 413 }
       );
     }
+
+    chunks.push(value);
+  }
+} finally {
+  reader.releaseLock();
+}
+
+const rawBody = new TextDecoder().decode(
+  Buffer.concat(chunks)
+);
 
     let body: unknown;
 

@@ -154,22 +154,17 @@ async function settleReservation(
   return true;
 }
 
-function getIpHash(request: NextRequest, secret: string): string | null {
-  // Use the trusted platform proxy IP header in production.
+function getIpHash(request: NextRequest, secret: string): string {
   const forwardedFor = request.headers.get("x-forwarded-for");
-  const realIp = request.headers.get("x-real-ip");
-
   const ip =
     forwardedFor?.split(",")[0]?.trim() ||
-    realIp?.trim();
+    request.headers.get("x-real-ip");
 
-  if (!ip) {
-    return null;
+  if (!ip || ip === "unknown") {
+    throw new Error("IP address unavailable.");
   }
 
-  return createHmac("sha256", secret)
-    .update(ip)
-    .digest("hex");
+  return createHmac("sha256", secret).update(ip).digest("hex");
 }
 
 function fallback(message: string, status = 503) {
