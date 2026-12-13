@@ -140,7 +140,16 @@ export async function POST(request: NextRequest) {
     }
 
     // Apply persistent rate limiting after validating the request.
-    const ipHash = getIpHash(request, serviceKey);
+    const ipSecret = process.env.IP_HASH_SECRET;
+
+if (!ipSecret) {
+  return NextResponse.json(
+    { success: false, message: "Rate limiting is not configured." },
+    { status: 503 }
+  );
+}
+
+const ipHash = getIpHash(request, ipSecret);
 
     const { data: allowed, error: rateLimitError } =
       await supabase.rpc("reserve_lead_request", {
